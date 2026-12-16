@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Laufzeitdaten und Geheimnisse: nie committen
+certs/
+users.json
+downloads/
+shared/*
+!shared/.gitkeep
+*.part
+
+# System / IDE
+.DS_Store
+.idea/
+.vscode/
