@@ -1,11 +1,18 @@
 """TCP-Server: nimmt Verbindungen an, ein Thread pro Client."""
-
+import hashlib
 import socket
 import ssl
 from pathlib import Path
 from dataclasses import asdict
-from fcp.protocol import MessageType, ProtocolError, recv_frame, send_json, parse_json
-from fcp.storage import list_files
+from fcp.protocol import (
+    MessageType,
+    ProtocolError,
+    recv_frame,
+    send_json,
+    parse_json,
+    CHUNK_SIZE, send_frame,
+)
+from fcp.storage import list_files, safe_path, StorageError
 from fcp.auth import check_login
 
 class Server:
@@ -66,6 +73,15 @@ class ClientSession:
                     )
                 elif frame.type == MessageType.LIST:
                     self.handle_list()
+                elif frame.type == MessageType.GET:
+                    try:
+                        self.handle_get(parse_json(frame))
+                    except StorageError as error:
+                        send_json(
+                            self.sock,
+                            MessageType.ERROR,
+                            {"code": error.code, "message": str(error)}
+                        )
                 else:
                     raise ProtocolError("Unerwartete Nachricht")
         except ProtocolError as error:
@@ -95,7 +111,16 @@ class ClientSession:
         send_json(self.sock, MessageType.OK, {"files": [asdict(file) for file in files]})
 
     def handle_get(self, request: dict) -> None:
-        raise NotImplementedError
+        path = safe_path(self.root, str(request.get("name", "")))
+        if not path.is_file():
+            raise StorageError("NOT_FOUND", "file not found")
+        send_json(self.sock, MessageType.OK, {"size": path.stat().st_size})
+        digest = hashlib.sha256()
+        with path.open("rb") as file:
+            while chunk := file.read(CHUNK_SIZE):
+                digest.update(chunk)
+                send_frame(self.sock, MessageType.DATA, chunk)
+        send_json(self.sock, MessageType.END, {"sha256": digest.hexdigest()})
 
     def handle_put(self, request: dict) -> None:
         raise NotImplementedError
