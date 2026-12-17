@@ -22,8 +22,16 @@ def safe_path(root: Path, name: str) -> Path:
 
     Wirft StorageError("BAD_NAME"), wenn der Name aus root hinausführt.
     """
-    raise NotImplementedError
-
+    if name == "" or name.startswith("."):
+        raise StorageError("BAD_NAME", "filename cannot be empty or start with a dot")
+    if "/" in name or "\\" in name or "\0" in name:
+        raise StorageError("BAD_NAME", "filename contains forbidden characters")
+    if len(name.encode("utf-8")) > 255:
+        raise StorageError("BAD_NAME", "filename cannot be longer than 255 bytes")
+    path = (root / name).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise StorageError("BAD_NAME", "filename cannot be out of bound")
+    return path
 
 def list_files(root: Path) -> list[FileInfo]:
     """Alle sichtbaren, normalen Dateien in root, nach Name sortiert."""
