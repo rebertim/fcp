@@ -3,6 +3,8 @@
 Einziges Modul, das das Byte-Format kennt. Siehe docs/SPEC.md, Kapitel 3 und 4.
 """
 
+import json
+import struct
 import socket
 from dataclasses import dataclass
 from enum import IntEnum
@@ -50,24 +52,49 @@ class Frame:
 
 def recv_exact(sock: socket.socket, size: int) -> bytes:
     """Liest genau size Bytes. Wirft ConnectionError, wenn die Verbindung vorher endet."""
-    raise NotImplementedError
+    data = b""
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
+        if not chunk:
+            raise ConnectionError("Verbindung wurde geschlossen")
+        data += chunk
+    return data
 
 
 def send_frame(sock: socket.socket, type: MessageType, payload: bytes = b"") -> None:
     """Sendet Header und Payload."""
-    raise NotImplementedError
+    header = struct.pack(HEADER_FORMAT, MAGIC, VERSION, type, len(payload))
+    sock.sendall(header + payload)
 
 
 def recv_frame(sock: socket.socket) -> Frame:
     """Liest und prüft einen Frame. Wirft ProtocolError bei ungültigem Header."""
-    raise NotImplementedError
+    header = recv_exact(sock, struct.calcsize(HEADER_FORMAT))
+    magic, version, type_, length = struct.unpack(HEADER_FORMAT, header)
+    if magic != MAGIC:
+        raise ProtocolError("MAGIC does not match")
+    if version != VERSION:
+        raise ProtocolError("VERSION mismatch")
+    try:
+        message_type = MessageType(type_)
+    except ValueError:
+        raise ProtocolError(f"Unknown message type: {type_}")
+    if length > MAX_PAYLOAD:
+        raise ProtocolError("Payload too large")
+    payload = recv_exact(sock, length)
+    return Frame(type=message_type, payload=payload)
 
 
 def send_json(sock: socket.socket, type: MessageType, data: dict) -> None:
-    """Sendet data als UTF-8-JSON."""
-    raise NotImplementedError
-
+    payload = json.dumps(data).encode("utf-8")
+    send_frame(sock, type, payload)
 
 def parse_json(frame: Frame) -> dict:
     """Liest die Payload als JSON-Objekt. Wirft ProtocolError, wenn das nicht geht."""
-    raise NotImplementedError
+    try:
+        data = json.loads(frame.payload)
+    except ValueError:
+        raise ProtocolError("Invalid JSON")
+    if not isinstance(data, dict):
+        raise ProtocolError("JSON must be an object")
+    return data
