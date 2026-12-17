@@ -4,8 +4,9 @@ import socket
 import ssl
 from pathlib import Path
 from dataclasses import asdict
-from fcp.protocol import MessageType, ProtocolError, recv_frame, send_json
+from fcp.protocol import MessageType, ProtocolError, recv_frame, send_json, parse_json
 from fcp.storage import list_files
+from fcp.auth import check_login
 
 class Server:
     def __init__(
@@ -54,10 +55,17 @@ class ClientSession:
         try:
             while True:
                 frame = recv_frame(self.sock)
-                if frame.type == MessageType.LIST:
-                    self.handle_list()
+                if frame.type == MessageType.LOGIN:
+                    self.handle_login(parse_json(frame))
                 elif frame.type == MessageType.QUIT:
                     return
+                elif self.user is None:
+                    send_json(
+                        self.sock, MessageType.ERROR,
+                        {"code": "NOT_LOGGED_IN", "message": "Bitte zuerst anmelden"}
+                    )
+                elif frame.type == MessageType.LIST:
+                    self.handle_list()
                 else:
                     raise ProtocolError("Unerwartete Nachricht")
         except ProtocolError as error:
@@ -70,7 +78,17 @@ class ClientSession:
             print("Client hat die Verbindung getrennt")
 
     def handle_login(self, request: dict) -> None:
-        raise NotImplementedError
+        user = str(request.get("user", ""))
+        password = str(request.get("password", ""))
+        if check_login(self.users_file, user, password):
+            self.user = user
+            send_json(self.sock, MessageType.OK, {})
+        else:
+            send_json(
+                self.sock, MessageType.ERROR,
+                {"code": "AUTH_FAILED", "message": "Name oder Passwort falsch"}
+            )
+
 
     def handle_list(self) -> None:
         files = list_files(self.root)
