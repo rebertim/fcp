@@ -3,7 +3,9 @@
 import socket
 import ssl
 from pathlib import Path
-
+from dataclasses import asdict
+from fcp.protocol import MessageType, ProtocolError, recv_frame, send_json
+from fcp.storage import list_files
 
 class Server:
     def __init__(
@@ -31,6 +33,7 @@ class Server:
                 conn, address = server.accept()
                 with conn:
                     print("Verbunden:", address)
+                    ClientSession(conn, self.root, self.users_file).run()
 
     def stop(self) -> None:
         """Listening-Socket schliessen, damit serve_forever() endet."""
@@ -48,13 +51,30 @@ class ClientSession:
 
     def run(self) -> None:
         """Frames lesen und an die handle_-Methoden verteilen, bis die Verbindung endet."""
-        raise NotImplementedError
+        try:
+            while True:
+                frame = recv_frame(self.sock)
+                if frame.type == MessageType.LIST:
+                    self.handle_list()
+                elif frame.type == MessageType.QUIT:
+                    return
+                else:
+                    raise ProtocolError("Unerwartete Nachricht")
+        except ProtocolError as error:
+            send_json(
+                self.sock,
+                MessageType.ERROR,
+                {"code": "PROTOCOL", "message": str(error)}
+            )
+        except ConnectionError:
+            print("Client hat die Verbindung getrennt")
 
     def handle_login(self, request: dict) -> None:
         raise NotImplementedError
 
     def handle_list(self) -> None:
-        raise NotImplementedError
+        files = list_files(self.root)
+        send_json(self.sock, MessageType.OK, {"files": [asdict(file) for file in files]})
 
     def handle_get(self, request: dict) -> None:
         raise NotImplementedError
