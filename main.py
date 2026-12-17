@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fcp.auth import add_user
 from fcp.protocol import DEFAULT_PORT
+from fcp.server import Server
 import getpass
 
 
@@ -49,9 +50,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
-    # TODO: je nach args.command Server, TUI oder adduser starten.
-    # Passwörter mit getpass.getpass() abfragen, nie als Argument.
+    if args.command == "server":
+        Server(args.host, args.port, args.dir, args.users).serve_forever()
+        return
     if args.command == "adduser":
+        # Passwörter mit getpass.getpass() abfragen, nie als Argument.
         password = getpass.getpass("Passwort: ")
         add_user(args.users, args.name, password)
         print(f"Benutzer '{args.name}' angelegt")

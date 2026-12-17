@@ -22,7 +22,15 @@ class Server:
 
     def serve_forever(self) -> None:
         """Socket öffnen, accept()-Schleife, pro Client einen Thread starten."""
-        raise NotImplementedError
+        with socket.socket() as server:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            server.bind((self.host, self.port))
+            server.listen()
+            print(f"Server läuft auf {self.host}:{self.port}")
+            while True:
+                conn, address = server.accept()
+                with conn:
+                    print("Verbunden:", address)
 
     def stop(self) -> None:
         """Listening-Socket schliessen, damit serve_forever() endet."""
