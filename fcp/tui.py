@@ -10,10 +10,11 @@ from fcp.client import Client
 from fcp.protocol import ProtocolError, RemoteError
 from fcp.storage import StorageError
 
+ERRORS = (RemoteError, ProtocolError, StorageError, OSError)
+
 class FcpApp(App):
     TITLE = "FCP"
     BINDINGS = [("r", "refresh", "Aktualisieren"), ("q", "quit", "Beenden"), ("d", "download", "Herunterladen"),]
-    ERRORS = (RemoteError, ProtocolError, StorageError, OSError)
 
     def __init__(self, client: Client, local_dir: Path) -> None:
         super().__init__()
@@ -53,7 +54,6 @@ class FcpApp(App):
         if table.row_count == 0:
             self.notify("Keine Datei ausgewählt", severity="warning")
             return
-
         name = table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
         try:
             path = self.client.get(name, self.local_dir)
