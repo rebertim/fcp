@@ -4,12 +4,21 @@ import ssl
 from collections.abc import Callable
 from pathlib import Path
 import socket
-from fcp.protocol import Frame, MessageType, ProtocolError, RemoteError, parse_json, recv_frame, send_json
+from fcp.protocol import (
+    Frame,
+    MessageType,
+    ProtocolError,
+    RemoteError,
+    parse_json,
+    recv_frame,
+    send_json,
+    send_frame,
+    CHUNK_SIZE
+)
 
 from fcp.storage import FileInfo, safe_path
 
 Progress = Callable[[int, int], None]  # (übertragene Bytes, Gesamtgrösse)
-
 
 class Client:
     def __init__(self, host: str, port: int, context: ssl.SSLContext | None = None) -> None:
@@ -79,4 +88,20 @@ class Client:
 
     def put(self, source: Path, overwrite: bool = False, progress: Progress | None = None) -> None:
         """Lädt eine lokale Datei hoch."""
-        raise NotImplementedError
+        size = source.stat().st_size
+        send_json(self.sock, MessageType.PUT, {"name": source.name, "size": size, "overwrite": overwrite})
+        frame = self._receive()
+        if frame.type != MessageType.OK:
+            raise ProtocolError("something went wrong")
+        digest = hashlib.sha256()
+        sent = 0
+        with source.open("rb") as file:
+            while chunk := file.read(CHUNK_SIZE):
+                digest.update(chunk)
+                send_frame(self.sock, MessageType.DATA, chunk)
+                sent += len(chunk)
+                if progress:
+                    progress(sent, size)
+        send_json(self.sock, MessageType.END, {"sha256": digest.hexdigest()})
+        if self._receive().type != MessageType.OK:
+            raise ProtocolError("something went wrong")
