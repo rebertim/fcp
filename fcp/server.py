@@ -1,6 +1,7 @@
 """TCP-Server: nimmt Verbindungen an, ein Thread pro Client."""
 import hashlib
 import socket
+import threading
 import ssl
 import tempfile
 from pathlib import Path
@@ -40,9 +41,16 @@ class Server:
             print(f"Server läuft auf {self.host}:{self.port}")
             while True:
                 conn, address = server.accept()
-                with conn:
-                    print("Verbunden:", address)
-                    ClientSession(conn, self.root, self.users_file).run()
+                threading.Thread(
+                    target=self._handle_client, args=(conn, address), daemon=True
+                ).start()
+
+    def _handle_client(self, conn: socket.socket, address: tuple) -> None:
+        """Bedient einen Client in seinem eigenen Thread."""
+        with conn:
+            print("Verbunden:", address)
+            ClientSession(conn, self.root, self.users_file).run()
+        print("Getrennt:", address)
 
     def stop(self) -> None:
         """Listening-Socket schliessen, damit serve_forever() endet."""
