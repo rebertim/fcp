@@ -1,12 +1,12 @@
 """Client-Seite des Protokolls. Ohne print() und ohne TUI, damit es testbar bleibt."""
-
+import hashlib
 import ssl
 from collections.abc import Callable
 from pathlib import Path
 import socket
 from fcp.protocol import Frame, MessageType, ProtocolError, RemoteError, parse_json, recv_frame, send_json
 
-from fcp.storage import FileInfo
+from fcp.storage import FileInfo, safe_path
 
 Progress = Callable[[int, int], None]  # (übertragene Bytes, Gesamtgrösse)
 
@@ -50,7 +50,32 @@ class Client:
 
     def get(self, name: str, target_dir: Path, progress: Progress | None = None) -> Path:
         """Lädt eine Datei herunter, prüft den Hash und gibt den Zielpfad zurück."""
-        raise NotImplementedError
+        target_dir.mkdir(exist_ok=True, parents=True)
+        target = safe_path(target_dir, name)
+        part = target.with_name(target.name + ".part")
+        send_json(self.sock, MessageType.GET, {"name": name})
+        frame = self._receive()
+        if frame.type != MessageType.OK:
+            raise ProtocolError("Something went wrong")
+        size = parse_json(frame)["size"]
+        digest = hashlib.sha256()
+        recieved = 0
+        with part.open("wb") as file:
+            while (frame := self._receive()).type == MessageType.DATA:
+                file.write(frame.payload)
+                digest.update(frame.payload)
+                recieved += len(frame.payload)
+                if progress:
+                    progress(recieved, size)
+        if frame.type != MessageType.END:
+            part.unlink()
+            raise ProtocolError("unexpected response")
+        if recieved != size or digest.hexdigest() != parse_json(frame).get("sha256"):
+            part.unlink()
+            raise ProtocolError("file is damaged")
+        part.replace(target)
+        return target
+
 
     def put(self, source: Path, overwrite: bool = False, progress: Progress | None = None) -> None:
         """Lädt eine lokale Datei hoch."""

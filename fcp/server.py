@@ -2,6 +2,7 @@
 import hashlib
 import socket
 import ssl
+import tempfile
 from pathlib import Path
 from dataclasses import asdict
 from fcp.protocol import (
@@ -73,9 +74,12 @@ class ClientSession:
                     )
                 elif frame.type == MessageType.LIST:
                     self.handle_list()
-                elif frame.type == MessageType.GET:
+                elif frame.type == MessageType.GET or frame.type == MessageType.PUT:
                     try:
-                        self.handle_get(parse_json(frame))
+                        if frame.type == MessageType.GET:
+                            self.handle_get(parse_json(frame))
+                        if frame.type == MessageType.PUT:
+                            self.handle_put(parse_json(frame))
                     except StorageError as error:
                         send_json(
                             self.sock,
@@ -123,4 +127,30 @@ class ClientSession:
         send_json(self.sock, MessageType.END, {"sha256": digest.hexdigest()})
 
     def handle_put(self, request: dict) -> None:
-        raise NotImplementedError
+        path = safe_path(self.root, str(request.get("name", "")))
+        if path.is_dir() or (path.exists() and not request.get("overwrite", False)):
+            raise StorageError("EXISTS", "file already exists")
+        size = request.get("size")
+        if not isinstance(size, int) or size < 0:
+            raise ProtocolError("invalid size")
+        with tempfile.NamedTemporaryFile(dir=self.root, prefix=".", suffix=".part", delete=False) as file:
+            part = Path(file.name)
+        try:
+            send_json(self.sock, MessageType.OK, {})
+            digest = hashlib.sha256()
+            received = 0
+            with part.open("wb") as file:
+                while (frame := recv_frame(self.sock)).type == MessageType.DATA:
+                    received += len(frame.payload)
+                    if received > size:
+                        raise ProtocolError("more data than announced")
+                    file.write(frame.payload)
+                    digest.update(frame.payload)
+            if frame.type != MessageType.END:
+                raise ProtocolError("expected END")
+            if received != size or digest.hexdigest() != parse_json(frame).get("sha256"):
+                raise StorageError("HASH_MISMATCH", "file is damaged")
+            part.replace(path)
+            send_json(self.sock, MessageType.OK, {})
+        finally:
+            part.unlink(missing_ok=True)

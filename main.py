@@ -8,7 +8,7 @@ from fcp.protocol import DEFAULT_PORT
 from fcp.server import Server
 import getpass
 from fcp.client import Client
-from fcp.protocol import RemoteError
+from fcp.tui import FcpApp
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -32,7 +32,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     client = commands.add_parser("client", help="TUI-Client starten")
-    client.add_argument("--user", required=True, help="Benutzername")
     client.add_argument("--host", default="127.0.0.1")
     client.add_argument("--port", type=int, default=DEFAULT_PORT)
     client.add_argument(
@@ -62,16 +61,9 @@ def main() -> None:
         print(f"Benutzer '{args.name}' angelegt")
         return
     if args.command == "client":
-        password = getpass.getpass("Passwort: ")
         client = Client(args.host, args.port)
         client.connect()
-        try:
-            client.login(args.user, password)
-        except RemoteError as error:
-            client.close()
-            raise SystemExit(f"Login fehlgeschlagen: {error}")
-        for file in client.list_files():
-            print(f"{file.name}  {file.size} Bytes")
+        FcpApp(client, args.dir).run()
         client.close()
         return
     raise SystemExit(
