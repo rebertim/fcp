@@ -9,6 +9,7 @@ from fcp.server import Server
 import getpass
 from fcp.client import Client
 from fcp.tui import FcpApp
+from fcp.tls import client_context, server_context
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -52,7 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     args = build_parser().parse_args()
     if args.command == "server":
-        Server(args.host, args.port, args.dir, args.users).serve_forever()
+        context = None if args.insecure else server_context(args.cert, args.key)
+        Server(args.host, args.port, args.dir, args.users, context).serve_forever()
         return
     if args.command == "adduser":
         # Passwörter mit getpass.getpass() abfragen, nie als Argument.
@@ -61,7 +63,8 @@ def main() -> None:
         print(f"Benutzer '{args.name}' angelegt")
         return
     if args.command == "client":
-        client = Client(args.host, args.port)
+        context = None if args.insecure else client_context(args.ca)
+        client = Client(args.host, args.port, context)
         client.connect()
         FcpApp(client, args.dir).run()
         client.close()
