@@ -47,8 +47,15 @@ class Server:
 
     def _handle_client(self, conn: socket.socket, address: tuple) -> None:
         """Bedient einen Client in seinem eigenen Thread."""
+        print("Verbunden:", address)
+        if self.context is not None:
+            try:
+                conn = self.context.wrap_socket(conn, server_side=True)
+            except (ssl.SSLError, OSError) as error:
+                print("TLS-Handshake fehlgeschlagen:", address, error)
+                conn.close()
+                return
         with conn:
-            print("Verbunden:", address)
             ClientSession(conn, self.root, self.users_file).run()
         print("Getrennt:", address)
 

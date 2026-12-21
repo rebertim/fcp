@@ -27,7 +27,10 @@ class Client:
         self.context = context
 
     def connect(self) -> None:
-        self.sock = socket.create_connection((self.host, self.port))
+        sock = socket.create_connection((self.host, self.port))
+        if self.context is not None:
+            sock = self.context.wrap_socket(sock, server_hostname=self.host)
+        self.sock = sock
 
     def _receive(self) -> Frame:
         """Liest eine Antwort. Wirft RemoteError, wenn der Server ERROR sendet."""
