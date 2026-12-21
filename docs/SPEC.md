@@ -50,7 +50,7 @@ Die Payload ist ein JSON-Objekt in UTF-8, ausser bei `DATA`: dort sind es rohe D
 
 ### LOGIN
 
-Der Server antwortet mit `OK {}` oder `ERROR AUTH_FAILED`. Die Meldung verrät nicht, ob Name oder Passwort falsch war. Nach drei Fehlversuchen schliesst der Server die Verbindung.
+Der Server antwortet mit `OK {}` oder `ERROR AUTH_FAILED`. Die Meldung verrät nicht, ob Name oder Passwort falsch war. Die Verbindung bleibt offen, und der Client darf es beliebig oft erneut versuchen.
 
 ### LIST
 
@@ -125,7 +125,7 @@ Keine Antwort. Beide Seiten schliessen die Verbindung.
 
 | Code | Bedeutung | Verbindung |
 |---|---|---|
-| `AUTH_FAILED` | Name oder Passwort falsch | offen, nach 3 Versuchen zu |
+| `AUTH_FAILED` | Name oder Passwort falsch | offen |
 | `NOT_LOGGED_IN` | Anfrage vor dem Login | offen |
 | `BAD_NAME` | Dateiname nicht erlaubt | offen |
 | `NOT_FOUND` | Datei existiert nicht | offen |
