@@ -211,7 +211,7 @@ Nützliche Dokumentation: [socket](https://docs.python.org/3/library/socket.html
 | T16 | `test_integration.py` | Falscher Hash: `HASH_MISMATCH`, keine Datei bleibt zurück |
 | T17 | `test_integration.py` | Zehn Clients laden gleichzeitig |
 | T18 | `test_integration.py` | Abbruch mitten im Upload: Server läuft weiter, keine Reste |
-| T19 | `test_integration.py` | `LIST` ohne Login: `NOT_LOGGED_IN`. Drei Fehlversuche: Verbindung zu |
+| T19 | `test_integration.py` | `LIST` ohne Login: `NOT_LOGGED_IN`. Falsches Login, danach richtiges auf derselben Verbindung: klappt |
 | T20 | `test_integration.py` | TLS funktioniert, fremdes Zertifikat wird abgelehnt |
 
 Hilfen: `socket.socketpair()` für T1 bis T5, die pytest-Fixture `tmp_path` für Dateien, Port `0` für einen freien Port.
